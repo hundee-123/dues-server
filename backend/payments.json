@@ -1,0 +1,31 @@
+[
+  {
+    "id": "1797921526770",
+    "memberId": "1797921485151",
+    "month": "2026-12",
+    "amount": 1000,
+    "currency": "ETB",
+    "method": "telebirr",
+    "reference": "DUE-1797921485151-2026-12-1797921526769",
+    "checkoutUrl": null,
+    "status": "Paid",
+    "createdAt": "2026-12-22T06:38:46.770Z",
+    "providerTxId": "qrwagtehnr",
+    "receiptUrl": "/uploads/receipt-1797921545705.jpg",
+    "receiptName": "photo_2026-12-15_16-06-25.jpg",
+    "receiptSubmittedAt": "2026-12-22T06:39:05.723Z",
+    "paidAt": "2026-12-22T06:39:24.053Z"
+  },
+  {
+    "id": "1797922337276",
+    "memberId": "1797921465798",
+    "month": "2026-12",
+    "amount": 500,
+    "currency": "ETB",
+    "method": "telebirr",
+    "reference": "DUE-1797921465798-2026-12-1797922337274",
+    "checkoutUrl": null,
+    "status": "Pending",
+    "createdAt": "2026-12-22T06:52:17.276Z"
+  }
+]
