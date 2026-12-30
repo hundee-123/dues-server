@@ -960,6 +960,7 @@
 
     function renderDuesSummary() {
       const tbody = document.getElementById('duesSummaryBody');
+      if (!tbody) return;
       const list = duesStatusFilter === 'ALL'
         ? duesSummaryCache
         : duesSummaryCache.filter((m) => m.status === duesStatusFilter);
