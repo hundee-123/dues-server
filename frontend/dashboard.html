@@ -1263,7 +1263,7 @@
     function getPaymentPageUrl(month) {
       const cleanMonth = encodeURIComponent(month || '2026-12');
       const configuredBase = String(
-        window.PUBLIC_BASE_URL || 'https://ride-bootlace-entrust.ngrok-free.dev'
+        window.PUBLIC_BASE_URL || 'https://dues-server-15lf.onrender.com'
       ).trim().replace(/\/+$/, '');
       if (configuredBase) {
         return `${configuredBase}/pay.html?month=${cleanMonth}`;
