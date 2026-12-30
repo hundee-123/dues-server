@@ -382,7 +382,76 @@ app.post('/api/login', async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
+// --- USERS / ADMINS ---
+app.get('/api/users', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, username, role FROM users ORDER BY id ASC'
+    );
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
+app.post('/api/users', async (req, res) => {
+  const { username, password, role } = req.body;
+  const cleanUsername = String(username || '').trim();
+  const cleanRole = role === 'staff' ? 'staff' : 'admin';
+
+  if (!cleanUsername || !password || String(password).length < 4) {
+    return res.status(400).json({
+      message: 'Username and password (min 4 chars) are required.'
+    });
+  }
+
+  try {
+    const existing = await pool.query(
+      'SELECT id FROM users WHERE username = $1',
+      [cleanUsername]
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({
+        message: `Username "${cleanUsername}" duraan jira.`
+      });
+    }
+
+    const passwordHash = hashPassword(String(password));
+    const result = await pool.query(
+      `INSERT INTO users (username, password_hash, role)
+       VALUES ($1, $2, $3)
+       RETURNING id, username, role`,
+      [cleanUsername, passwordHash, cleanRole]
+    );
+
+    await logAudit('CREATE_USER', 'user', cleanUsername, { role: cleanRole });
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.delete('/api/users/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const target = await pool.query(
+      'SELECT id, username FROM users WHERE id = $1',
+      [id]
+    );
+    if (target.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+    if (target.rows[0].username === 'admin') {
+      return res.status(400).json({ message: 'Default admin haquun hin danda\'amu.' });
+    }
+
+    await pool.query('DELETE FROM users WHERE id = $1', [id]);
+    await logAudit('DELETE_USER', 'user', target.rows[0].username, { deleted: true });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 app.post('/api/auth/change-password', async (req, res) => {
   const { username = 'admin', currentPassword, newPassword } = req.body;
   if (!currentPassword || !newPassword || String(newPassword).length < 4) {

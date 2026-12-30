@@ -294,6 +294,7 @@
           <li><button type="button" class="nav-item" id="navDues" onclick="toggleDuesSection()"><span>Monthly Dues</span></button></li>
           <li><button type="button" class="nav-item" id="navHistory" onclick="toggleHistorySection()"><span>Payment History</span><span class="nav-count" id="historyCount">0</span></button></li>
           <li><button type="button" class="nav-item" id="navAuditLogs" onclick="toggleAuditSection()"><span>Audit Logs</span><span class="nav-count" id="auditCount">0</span></button></li>
+            <li><button type="button" class="nav-item" id="navAdmins" onclick="toggleAdminsSection()"><span>Admins</span><span class="nav-count" id="adminCount">0</span></button></li>
         </ul>
       </div>
       <button type="button" class="btn-logout" onclick="window.location.href='/login.html'">Logout</button>
@@ -776,6 +777,88 @@
         setStatus(`Save error: ${err.message}`, true);
       }
     }
+    async function loadAdmins() {
+      const tbody = document.getElementById('adminsBody');
+      try {
+        const res = await fetch('/api/users');
+        const users = await res.json();
+        if (!res.ok) return setStatus(users.message || 'Failed to load users.', true);
+
+        document.getElementById('adminCount').textContent = users.length;
+        if (users.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4">No users found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = users.map((u) => `
+          <tr>
+            <td>${escapeHtml(u.id)}</td>
+            <td>${escapeHtml(u.username)}</td>
+            <td><span class="status-pill ${u.role === 'admin' ? 'status-paid' : 'status-pending'}">${escapeHtml(u.role)}</span></td>
+            <td>
+              ${u.username === 'admin'
+                ? '<span style="color:#64748b;font-size:12px;">Default</span>'
+                : `<button type="button" class="btn-delete" onclick="deleteAdmin(${u.id}, '${escapeHtml(u.username)}')">Delete</button>`
+              }
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    async function saveAdmin(event) {
+      event.preventDefault();
+      const username = document.getElementById('adminUsername').value.trim();
+      const password = document.getElementById('adminPassword').value;
+      const role = document.getElementById('adminRole').value;
+
+      try {
+        const res = await fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password, role })
+        });
+        const data = await res.json();
+        if (!res.ok) return setStatus(data.message || 'Failed to add user.', true);
+
+        document.getElementById('adminForm').reset();
+        showRefreshConfirmation('Admins', false, `User "${data.username}" (${data.role}) added.`);
+        await Promise.all([
+          loadAdmins(),
+          typeof loadAuditLogs === 'function' ? loadAuditLogs() : Promise.resolve()
+        ]);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    async function deleteAdmin(id, username) {
+      if (!confirm(`Delete user "${username}"?`)) return;
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) return setStatus(data.message || 'Failed to delete user.', true);
+
+        showRefreshConfirmation('Admins', false, `User "${username}" deleted.`);
+        await Promise.all([
+          loadAdmins(),
+          typeof loadAuditLogs === 'function' ? loadAuditLogs() : Promise.resolve()
+        ]);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    // Initial load for admin badge count
+    fetch('/api/users')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((users) => {
+        const el = document.getElementById('adminCount');
+        if (el && Array.isArray(users)) el.textContent = users.length;
+      })
+      .catch(() => {});
 
     async function deleteRecord(id) {
       if (!confirm('Delete this member record?')) return;
@@ -1442,10 +1525,19 @@
     }
 
     // --- INIT ---
+    // --- INIT ---
     document.addEventListener('DOMContentLoaded', async () => {
-      syncSectionVisibility();
-      await Promise.all([loadRecords(), loadAuditLogs(), loadDuesSummary()]);
-      await loadReminders();
+      await Promise.all([
+        loadRecords(),
+        loadAuditLogs(),
+        loadAdmins()
+      ]);
+      if (isDuesVisible) {
+        await Promise.all([loadDuesSummary(), loadReminders()]);
+      }
+      if (isHistoryVisible) {
+        await loadPaymentHistory();
+      }
     });
   </script>
 </body>
