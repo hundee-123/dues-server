@@ -1550,14 +1550,34 @@
     });
   </script>
   <script>
-  function getCurrentUserId() {
-    try {
-      const u = JSON.parse(localStorage.getItem('user') || '{}');
-      return u.id || localStorage.getItem('userId') || '';
-    } catch {
-      return localStorage.getItem('userId') || '';
+ function getCurrentUserId() {
+  const candidates = [
+    localStorage.getItem('userId'),
+    localStorage.getItem('currentUserId'),
+  ];
+
+  for (const val of candidates) {
+    if (val !== null && val !== undefined && String(val).trim() !== '' && val !== 'null' && val !== 'undefined') {
+      return String(val).trim();
     }
   }
+
+  const userKeys = ['user', 'currentUser', 'authUser'];
+  for (const key of userKeys) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const userObj = parsed?.user && typeof parsed.user === 'object' ? parsed.user : parsed;
+      const id = userObj?.id ?? userObj?.userId ?? userObj?.user_id;
+      if (id !== null && id !== undefined && String(id).trim() !== '') {
+        return String(id).trim();
+      }
+    } catch (_) {}
+  }
+
+  return '';
+}
 
   function apiFetch(url, options = {}) {
     const userId = getCurrentUserId();
