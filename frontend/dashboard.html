@@ -799,36 +799,46 @@
       }
     }
     async function loadAdmins() {
-      const tbody = document.getElementById('adminsBody');
-      if (!tbody) return;
-      try {
-        const res = await fetch('/api/users');
-        const users = await res.json();
-        if (!res.ok) return setStatus(users.message || 'Failed to load users.', true);
+  const tbody = document.getElementById('adminsBody') || document.getElementById('admins-body');
+  if (!tbody) return;
 
-        document.getElementById('adminCount').textContent = users.length;
-        if (users.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4">No users found.</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = users.map((u) => `
-          <tr>
-            <td>${escapeHtml(u.id)}</td>
-            <td>${escapeHtml(u.username)}</td>
-            <td><span class="status-pill ${u.role === 'admin' ? 'status-paid' : 'status-pending'}">${escapeHtml(u.role)}</span></td>
-            <td>
-              ${u.username === 'admin'
-                ? '<span style="color:#64748b;font-size:12px;">Default</span>'
-                : `<button type="button" class="btn-delete" onclick="deleteAdmin(${u.id}, '${escapeHtml(u.username)}')">Delete</button>`
-              }
-            </td>
-          </tr>
-        `).join('');
-      } catch (err) {
-        setStatus(err.message, true);
-      }
+  try {
+    let res = await fetch('/api/users?role=admin');
+    if (!res.ok) {
+      res = await fetch('/api/users');
     }
+    const data = await res.json();
+    if (!res.ok) {
+      return setStatus(data.message || 'Failed to load users.', true);
+    }
+
+    const users = Array.isArray(data) ? data : (data.users || data.admins || []);
+    const countEl = document.getElementById('adminCount');
+    if (countEl) countEl.textContent = users.length;
+
+    if (users.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4">No users found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = users.map((u) => `
+      <tr>
+        <td>${escapeHtml(u.id)}</td>
+        <td>${escapeHtml(u.username)}</td>
+        <td><span class="status-pill ${u.role === 'admin' ? 'status-paid' : 'status-pending'}">${escapeHtml(u.role)}</span></td>
+        <td>
+          ${u.username === 'admin'
+            ? '<span style="color:#64748b;font-size:12px;">Default</span>'
+            : `<button type="button" class="btn-delete" onclick="deleteAdmin(${u.id}, '${escapeHtml(u.username)}')">Delete</button>`
+          }
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+}
+window.loadAdmins = loadAdmins;
 
     async function saveAdmin(event) {
       event.preventDefault();
