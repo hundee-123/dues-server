@@ -1549,5 +1549,38 @@
       }
     });
   </script>
+  <script>
+  function getCurrentUserId() {
+    try {
+      const u = JSON.parse(localStorage.getItem('user') || '{}');
+      return u.id || localStorage.getItem('userId') || '';
+    } catch {
+      return localStorage.getItem('userId') || '';
+    }
+  }
+
+  function apiFetch(url, options = {}) {
+    const userId = getCurrentUserId();
+    const headers = {
+      ...(options.headers || {}),
+      ...(userId ? { 'x-user-id': String(userId) } : {}),
+    };
+    return fetch(url, { ...options, headers });
+  }
+
+  window.toggleAdminsSection = function () {
+    const panel =
+      document.getElementById('adminsSection') ||
+      document.getElementById('adminsPanel') ||
+      document.querySelector('[data-section="admins"]');
+
+    if (!panel) return;
+    const isHidden =
+      panel.style.display === 'none' || panel.classList.contains('hidden');
+
+    panel.classList.toggle('hidden', !isHidden);
+    panel.style.display = isHidden ? 'block' : 'none';
+  };
+</script>
 </body>
 </html>
