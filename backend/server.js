@@ -394,8 +394,90 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-app.post('/api/users', async (req, res) => {
-  const { username, password, role } = req.body;
+const PERM_KEYS = [
+  'view_records',
+  'add_member',
+  'edit',
+  'delete',
+  'export',
+  'send_message',
+];
+
+async function getUserPermissionsMap(userId) {
+  const perms = Object.fromEntries(PERM_KEYS.map((k) => [k, false]));
+  const { rows } = await pool.query(
+    'SELECT perm_key, allowed FROM user_permissions WHERE user_id = $1',
+    [userId]
+  );
+  for (const r of rows) {
+    if (PERM_KEYS.includes(r.perm_key)) {
+      perms[r.perm_key] = Boolean(r.allowed);
+    }
+  }
+  return perms;
+}
+
+async function resolveCurrentUser(req) {
+  if (req.user && req.user.id) return req.user;
+
+  const userId = req.headers['x-user-id'];
+  if (!userId) return null;
+
+  const numericId = Number(userId);
+  if (!Number.isInteger(numericId) || numericId <= 0) return null;
+
+  const { rows } = await pool.query(
+    'SELECT id, username, role FROM users WHERE id = $1',
+    [numericId]
+  );
+  return rows[0] || null;
+}
+
+function requireAdminRole() {
+  return async (req, res, next) => {
+    try {
+      const user = await resolveCurrentUser(req);
+      if (!user) return res.status(401).json({ message: 'Login required.' });
+      if (user.role !== 'admin') {
+        return res.status(403).json({ message: 'Admin access required.' });
+      }
+      req.currentUser = user;
+      return next();
+    } catch (err) {
+      return res.status(500).json({ message: err.message });
+    }
+  };
+}
+
+function requirePermission(permKey) {
+  return async (req, res, next) => {
+    try {
+      const user = await resolveCurrentUser(req);
+      if (!user) return res.status(401).json({ message: 'Login required.' });
+
+      req.currentUser = user;
+      if (user.username === 'admin' || user.role === 'admin') {
+        return next();
+      }
+
+      const perms = await getUserPermissionsMap(user.id);
+      if (permKey !== 'view_records' && !perms.view_records) {
+        return res.status(403).json({ message: 'View permission required.' });
+      }
+      if (!perms[permKey]) {
+        return res.status(403).json({ message: 'Permission denied.' });
+      }
+      req.permissions = perms;
+      return next();
+    } catch (err) {
+      return res.status(500).json({ message: err.message });
+    }
+  };
+}
+
+// --- USERS & PERMISSIONS ---
+app.post('/api/users', requireAdminRole(), async (req, res) => {
+  const { username, password, role, permissions } = req.body;
   const cleanUsername = String(username || '').trim();
   const cleanRole = role === 'staff' ? 'staff' : 'admin';
 
@@ -424,14 +506,27 @@ app.post('/api/users', async (req, res) => {
       [cleanUsername, passwordHash, cleanRole]
     );
 
+    const createdUser = result.rows[0];
+    const incoming = permissions && typeof permissions === 'object' ? permissions : {};
+    for (const key of PERM_KEYS) {
+      const allowed = cleanRole === 'admin' ? true : Boolean(incoming[key]);
+      await pool.query(
+        `INSERT INTO user_permissions (user_id, perm_key, allowed)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, perm_key)
+         DO UPDATE SET allowed = EXCLUDED.allowed`,
+        [createdUser.id, key, allowed]
+      );
+    }
+
     await logAudit('CREATE_USER', 'user', cleanUsername, { role: cleanRole });
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(createdUser);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-app.delete('/api/users/:id', async (req, res) => {
+app.delete('/api/users/:id', requireAdminRole(), async (req, res) => {
   const { id } = req.params;
   try {
     const target = await pool.query(
@@ -445,6 +540,7 @@ app.delete('/api/users/:id', async (req, res) => {
       return res.status(400).json({ message: 'Default admin haquun hin danda\'amu.' });
     }
 
+    await pool.query('DELETE FROM user_permissions WHERE user_id = $1', [id]);
     await pool.query('DELETE FROM users WHERE id = $1', [id]);
     await logAudit('DELETE_USER', 'user', target.rows[0].username, { deleted: true });
     res.json({ success: true });
@@ -452,6 +548,65 @@ app.delete('/api/users/:id', async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
+app.get('/api/users/:id/permissions', requireAdminRole(), async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ message: 'Invalid user id.' });
+    }
+
+    const target = await pool.query(
+      'SELECT id, username, role FROM users WHERE id = $1',
+      [targetId]
+    );
+    if (target.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    const permissions = await getUserPermissionsMap(targetId);
+    return res.json({ user: target.rows[0], permissions });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+app.put('/api/users/:id/permissions', requireAdminRole(), async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ message: 'Invalid user id.' });
+    }
+
+    const incoming = req.body.permissions || {};
+    const target = await pool.query(
+      'SELECT id, username, role FROM users WHERE id = $1',
+      [targetId]
+    );
+    if (target.rows.length === 0) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    for (const key of PERM_KEYS) {
+      const allowed = Boolean(incoming[key]);
+      await pool.query(
+        `INSERT INTO user_permissions (user_id, perm_key, allowed)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, perm_key)
+         DO UPDATE SET allowed = EXCLUDED.allowed`,
+        [targetId, key, allowed]
+      );
+    }
+
+    const saved = await getUserPermissionsMap(targetId);
+    await logAudit('UPDATE_PERMISSIONS', 'user', target.rows[0].username, saved);
+    return res.json({ success: true, user_id: targetId, permissions: saved });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// --- AUTH ---
 app.post('/api/auth/change-password', async (req, res) => {
   const { username = 'admin', currentPassword, newPassword } = req.body;
   if (!currentPassword || !newPassword || String(newPassword).length < 4) {
@@ -480,7 +635,7 @@ app.post('/api/auth/change-password', async (req, res) => {
 });
 
 // --- AUDIT LOGS ---
-app.get('/api/audit-logs', async (req, res) => {
+app.get('/api/audit-logs', requirePermission('view_records'), async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 200);
   try {
     const result = await pool.query(
@@ -496,7 +651,7 @@ app.get('/api/audit-logs', async (req, res) => {
   }
 });
 
-app.delete('/api/audit-logs/:id', async (req, res) => {
+app.delete('/api/audit-logs/:id', requireAdminRole(), async (req, res) => {
   const { id } = req.params;
   try {
     const result = await pool.query(
@@ -512,7 +667,7 @@ app.delete('/api/audit-logs/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/audit-logs', async (req, res) => {
+app.delete('/api/audit-logs', requireAdminRole(), async (req, res) => {
   try {
     await pool.query('TRUNCATE TABLE audit_logs RESTART IDENTITY');
     res.json({ success: true });
@@ -520,7 +675,6 @@ app.delete('/api/audit-logs', async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
-
 // --- MEMBER RECORDS (CRUD) ---
 app.get('/api/records', async (req, res) => {
   try {
