@@ -1483,7 +1483,7 @@
     // --- AUDIT LOGS ---
     async function loadAuditLogs() {
       try {
-        const res = await fetch('/api/audit-logs?limit=50', { cache: 'no-store' });
+        const res = await apiFetch('/api/audit-logs?limit=50', { cache: 'no-store' });
         const data = await res.json();
         const list = Array.isArray(data) ? data : [];
         document.getElementById('auditCount').textContent = String(list.length);
