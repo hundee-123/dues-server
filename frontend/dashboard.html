@@ -545,6 +545,27 @@
             <button id="refresh-audit-btn" class="btn-ghost" type="button" onclick="refreshAuditLogs(this)">Refresh</button>
             <button class="btn-soft-danger" type="button" onclick="clearAllAuditLogs()">Clear Logs</button>
             <button class="btn-ghost" type="button" onclick="hideAuditSection()">Hide</button>
+            <section id="adminsSection" class="card hidden" style="display: none;">
+  <div class="section-header">
+    <h2>Admins</h2>
+    <button type="button" onclick="loadAdmins()">Refresh</button>
+  </div>
+  <div id="adminsStatus"></div>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Username</th>
+        <th>Role</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="admins-body">
+      <tr><td colspan="5">Loading admins...</td></tr>
+    </tbody>
+  </table>
+</section>
           </div>
         </div>
         <div class="table-wrap">
@@ -1617,6 +1638,31 @@ function apiFetch(url, options = {}) {
     panel.classList.toggle('hidden', !isHidden);
     panel.style.display = isHidden ? 'block' : 'none';
   };
+  async function toggleAdminsSection() {
+  const panel =
+    document.getElementById('adminsSection') ||
+    document.getElementById('adminsPanel') ||
+    document.querySelector('[data-section="admins"]');
+  if (!panel) return;
+
+  const isHidden =
+    panel.style.display === 'none' || panel.classList.contains('hidden');
+
+  if (isHidden) {
+    ['auditLogsSection', 'audit-logs-section', 'recordsSection', 'paymentsSection'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    panel.classList.remove('hidden');
+    panel.style.display = 'block';
+    if (typeof loadAdmins === 'function') {
+      await loadAdmins();
+    }
+  } else {
+    panel.classList.add('hidden');
+    panel.style.display = 'none';
+  }
+}
 </script>
 </body>
 </html>
