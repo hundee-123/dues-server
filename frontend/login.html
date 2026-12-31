@@ -39,14 +39,26 @@
 
       const data = await res.json();
       if (res.ok && data.success) {
-        const userObj = data.user || data.data || data;
-        const userId = userObj.id || userObj.userId || userObj.user_id || '';
+        const userObj = (data.user && typeof data.user === 'object')
+          ? data.user
+          : (data.data && typeof data.data === 'object')
+            ? data.data
+            : data;
 
-        if (userObj && typeof userObj === 'object') {
-          localStorage.setItem('user', JSON.stringify(userObj));
-        }
-        if (userId) {
-          localStorage.setItem('userId', String(userId));
+        const rawId = userObj?.userId ?? userObj?.id ?? userObj?.user_id ?? data?.userId ?? data?.id ?? '';
+        const hasId = rawId !== null && rawId !== undefined && String(rawId).trim() !== '';
+        const userId = hasId ? String(rawId).trim() : '';
+
+        const normalizedUser = {
+          ...(userObj && typeof userObj === 'object' ? userObj : {}),
+          ...(hasId ? { id: userId, userId } : {}),
+        };
+
+        localStorage.setItem('user', JSON.stringify(normalizedUser));
+        if (hasId) {
+          localStorage.setItem('userId', userId);
+        } else {
+          localStorage.removeItem('userId');
         }
 
         window.location.href = '/dashboard.html';

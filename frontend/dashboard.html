@@ -1578,13 +1578,29 @@
 
   return '';
 }
-
-  function apiFetch(url, options = {}) {
+function apiFetch(url, options = {}) {
     const userId = getCurrentUserId();
+    let username = '';
+
+    try {
+      const rawUser = JSON.parse(localStorage.getItem('user') || 'null');
+      const userObj = rawUser?.user && typeof rawUser.user === 'object' ? rawUser.user : rawUser;
+      username = userObj?.username || localStorage.getItem('username') || '';
+    } catch (_) {}
+
+    const hasUserId =
+      userId !== null &&
+      userId !== undefined &&
+      String(userId).trim() !== '' &&
+      userId !== 'null' &&
+      userId !== 'undefined';
+
     const headers = {
       ...(options.headers || {}),
-      ...(userId ? { 'x-user-id': String(userId) } : {}),
+      ...(hasUserId ? { 'x-user-id': String(userId).trim() } : {}),
+      ...(!hasUserId && username ? { 'x-username': String(username).trim() } : {}),
     };
+
     return fetch(url, { ...options, headers });
   }
 

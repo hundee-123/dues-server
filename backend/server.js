@@ -377,7 +377,14 @@ app.post('/api/login', async (req, res) => {
     }
 
     await logAudit('LOGIN_SUCCESS', 'user', user.username, { role: user.role });
-    return res.json({ success: true, message: 'Welcome!', username: user.username, role: user.role });
+    return res.json({
+  success: true,
+  message: 'Welcome!',
+  id: user.id,
+  userId: user.id,
+  username: user.username,
+  role: user.role,
+});
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
