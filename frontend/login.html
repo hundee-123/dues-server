@@ -39,11 +39,19 @@
 
       const data = await res.json();
       if (res.ok && data.success) {
+        const userObj = data.user || data.data || data;
+        const userId = userObj.id || userObj.userId || userObj.user_id || '';
+
+        if (userObj && typeof userObj === 'object') {
+          localStorage.setItem('user', JSON.stringify(userObj));
+        }
+        if (userId) {
+          localStorage.setItem('userId', String(userId));
+        }
+
         window.location.href = '/dashboard.html';
       } else {
         msg.textContent = data.message || 'Invalid username or password.';
       }
     });
   </script>
-</body>
-</html>
