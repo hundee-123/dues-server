@@ -445,11 +445,20 @@ function requireAdminRole() {
     try {
       const user = await resolveCurrentUser(req);
       if (!user) return res.status(401).json({ message: 'Login required.' });
-      if (user.role !== 'admin') {
-        return res.status(403).json({ message: 'Admin access required.' });
-      }
+
       req.currentUser = user;
-      return next();
+      if (user.username === 'admin' || user.role === 'admin') {
+        req.isSuperAdmin = user.username === 'admin';
+        return next();
+      }
+
+      const perms = await getUserPermissionsMap(user.id);
+      req.permissions = perms;
+      if (perms.manage_users || perms.can_manage_admins) {
+        return next();
+      }
+
+      return res.status(403).json({ message: 'Admin access required.' });
     } catch (err) {
       return res.status(500).json({ message: err.message });
     }
@@ -463,18 +472,20 @@ function requirePermission(permKey) {
       if (!user) return res.status(401).json({ message: 'Login required.' });
 
       req.currentUser = user;
-      if (user.username === 'admin' || user.role === 'admin') {
+      if (user.username === 'admin') {
+        req.isSuperAdmin = true;
         return next();
       }
 
       const perms = await getUserPermissionsMap(user.id);
-      if (permKey !== 'view_records' && !perms.view_records) {
+      req.permissions = perms;
+
+      if (permKey !== 'view_records' && !perms.view_records && !perms.can_view) {
         return res.status(403).json({ message: 'View permission required.' });
       }
       if (!perms[permKey]) {
         return res.status(403).json({ message: 'Permission denied.' });
       }
-      req.permissions = perms;
       return next();
     } catch (err) {
       return res.status(500).json({ message: err.message });
@@ -482,7 +493,6 @@ function requirePermission(permKey) {
   };
 }
 
-// --- USERS & PERMISSIONS ---
 app.post('/api/users', requireAdminRole(), async (req, res) => {
   const { username, password, role, permissions } = req.body;
   const cleanUsername = String(username || '').trim();
@@ -516,7 +526,7 @@ app.post('/api/users', requireAdminRole(), async (req, res) => {
     const createdUser = result.rows[0];
     const incoming = permissions && typeof permissions === 'object' ? permissions : {};
     for (const key of PERM_KEYS) {
-      const allowed = cleanRole === 'admin' ? true : Boolean(incoming[key]);
+      const allowed = cleanUsername === 'admin' ? true : Boolean(incoming[key]);
       await pool.query(
         `INSERT INTO user_permissions (user_id, perm_key, allowed)
          VALUES ($1, $2, $3)
@@ -526,7 +536,10 @@ app.post('/api/users', requireAdminRole(), async (req, res) => {
       );
     }
 
-    await logAudit('CREATE_USER', 'user', cleanUsername, { role: cleanRole });
+    await logAudit('CREATE_USER', 'user', cleanUsername, {
+      role: cleanRole,
+      createdBy: req.currentUser?.username || 'admin'
+    });
     res.status(201).json(createdUser);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -593,6 +606,9 @@ app.put('/api/users/:id/permissions', requireAdminRole(), async (req, res) => {
     if (target.rows.length === 0) {
       return res.status(404).json({ message: 'User not found.' });
     }
+    if (target.rows[0].username === 'admin') {
+      return res.status(400).json({ message: 'Default admin permissions jijjiiruun hin danda\'amu.' });
+    }
 
     for (const key of PERM_KEYS) {
       const allowed = Boolean(incoming[key]);
@@ -614,6 +630,30 @@ app.put('/api/users/:id/permissions', requireAdminRole(), async (req, res) => {
 });
 
 // --- AUTH ---
+app.get('/api/me', async (req, res) => {
+  try {
+    const user = await resolveCurrentUser(req);
+    if (!user) return res.status(401).json({ message: 'Login required.' });
+
+    const isSuperAdmin = user.username === 'admin';
+    const permissions = isSuperAdmin
+      ? Object.fromEntries(PERM_KEYS.map((k) => [k, true]))
+      : await getUserPermissionsMap(user.id);
+
+    return res.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        isSuperAdmin
+      },
+      permissions
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
 app.post('/api/auth/change-password', async (req, res) => {
   const { username = 'admin', currentPassword, newPassword } = req.body;
   if (!currentPassword || !newPassword || String(newPassword).length < 4) {
