@@ -802,14 +802,19 @@
   const tbody = document.getElementById('adminsBody') || document.getElementById('admins-body');
   if (!tbody) return;
 
+  tbody.innerHTML = '<tr><td colspan="5">Loading admins...</td></tr>';
+
   try {
-    let res = await fetch('/api/users?role=admin');
+    let res = await fetch('/api/users?role=admin', { cache: 'no-store' });
     if (!res.ok) {
-      res = await fetch('/api/users');
+      res = await fetch('/api/users', { cache: 'no-store' });
     }
     const data = await res.json();
     if (!res.ok) {
-      return setStatus(data.message || 'Failed to load users.', true);
+      const msg = data.message || 'Failed to load users.';
+      tbody.innerHTML = `<tr><td colspan="5">${escapeHtml(msg)}</td></tr>`;
+      if (typeof setStatus === 'function') setStatus(msg, true);
+      return;
     }
 
     const users = Array.isArray(data) ? data : (data.users || data.admins || []);
@@ -817,7 +822,7 @@
     if (countEl) countEl.textContent = users.length;
 
     if (users.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4">No users found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5">No users found.</td></tr>';
       return;
     }
 
@@ -826,6 +831,7 @@
         <td>${escapeHtml(u.id)}</td>
         <td>${escapeHtml(u.username)}</td>
         <td><span class="status-pill ${u.role === 'admin' ? 'status-paid' : 'status-pending'}">${escapeHtml(u.role)}</span></td>
+        <td>${escapeHtml(u.status || 'Active')}</td>
         <td>
           ${u.username === 'admin'
             ? '<span style="color:#64748b;font-size:12px;">Default</span>'
@@ -835,11 +841,11 @@
       </tr>
     `).join('');
   } catch (err) {
-    setStatus(err.message, true);
+    tbody.innerHTML = `<tr><td colspan="5">Failed to load admins: ${escapeHtml(err.message)}</td></tr>`;
+    if (typeof setStatus === 'function') setStatus(err.message, true);
   }
 }
 window.loadAdmins = loadAdmins;
-
     async function saveAdmin(event) {
       event.preventDefault();
       const username = document.getElementById('adminUsername').value.trim();
