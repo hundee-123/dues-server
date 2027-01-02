@@ -551,6 +551,19 @@
     <button type="button" onclick="loadAdmins()">Refresh</button>
   </div>
   <div id="adminsStatus"></div>
+  <form id="adminForm" onsubmit="saveAdmin(event)" style="margin-bottom:18px;">
+  <div class="form-grid">
+    <input type="text" id="adminUsername" placeholder="Username (fkn. abebe)" required>
+    <input type="password" id="adminPassword" placeholder="Password (min 4 chars)" minlength="4" required>
+    <select id="adminRole">
+      <option value="admin">Admin</option>
+      <option value="staff">Staff</option>
+    </select>
+  </div>
+  <div class="actions">
+    <button type="submit" class="btn-save">Add User</button>
+  </div>
+</form>
   <table>
     <thead>
       <tr>
